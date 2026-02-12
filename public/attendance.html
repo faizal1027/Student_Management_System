@@ -1,0 +1,163 @@
+
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Attendance</title>
+
+<div class="navbar">
+  <button onclick="window.location.href='student.html'">Student Details</button>
+  <button onclick="window.location.href='attendance.html'">Attendance</button>
+  <button onclick="window.location.href='marks.html'">Marks</button>
+</div>
+
+<style>
+.navbar {
+  background-color: #222;
+  padding: 10px;
+  text-align: center;
+}
+.navbar button {
+  color: white;
+  background-color: #555;
+  margin: 5px;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.navbar button:hover {
+  background-color: #777;
+}
+
+body { font-family: Arial; background-color: #f5f5f5; padding: 20px; }
+form { margin-bottom: 20px; }
+input, select { margin: 5px; padding: 8px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { border: 1px solid #ccc; padding: 8px; text-align: center; }
+th { background-color: #007bff; color: white; }
+button { padding: 5px 10px; margin: 2px; cursor: pointer; }
+</style>
+</head>
+<body>
+<h2>Attendance</h2>
+
+<form id="attendanceForm">
+  <!-- Dropdown for Student ID -->
+  <select id="id" required>
+    <option value="">Select Student</option>
+  </select>
+
+  <input type="text" id="name" placeholder="Name" readonly />
+  <select id="status">
+    <option value="Present">Present</option>
+    <option value="Absent">Absent</option>
+  </select>
+  <button type="submit">Save</button>
+</form>
+
+<table id="attendanceTable">
+  <thead>
+    <tr>
+      <th>ID</th>
+      <th>Name</th>
+      <th>Total Present</th>
+      <th>Total Absent</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+
+<script>
+const form = document.getElementById("attendanceForm");
+const tbody = document.querySelector("#attendanceTable tbody");
+const idSelect = document.getElementById("id");
+const nameInput = document.getElementById("name");
+let records = [];
+let students = [];
+
+// Fetch all students to populate dropdown
+async function loadStudents() {
+  const res = await fetch("/api/students");
+  students = await res.json();
+
+  students.forEach((s) => {
+    const opt = document.createElement("option");
+    opt.value = s.id;
+    opt.textContent = `${s.id} - ${s.name}`;
+    idSelect.appendChild(opt);
+  });
+}
+
+// Auto-fill student name when selected
+idSelect.addEventListener("change", () => {
+  const selected = students.find((s) => s.id == idSelect.value);
+  nameInput.value = selected ? selected.name : "";
+  
+});
+
+// Fetch attendance records
+async function fetchAttendance() {
+  const res = await fetch("/api/attendance");
+  records = await res.json();
+  renderTable();
+}
+
+// Add or update attendance
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const student_id = Number(idSelect.value);
+  const status = document.getElementById("status").value;
+
+  if (!student_id) return alert("Please select a student.");
+
+  await fetch("/api/attendance/update", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ student_id, status }),
+  });
+
+  form.reset();
+  fetchAttendance();
+});
+
+// Render attendance table
+function renderTable() {
+  tbody.innerHTML = "";
+  records.forEach((r) => {
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td>${r.student_id}</td>
+      <td>${r.student_name}</td>
+      <td>${r.total_present || 0}</td>
+      <td>${r.total_absent || 0}</td>
+      <td>
+        <button onclick="editRow(${r.student_id}, '${r.latest_status}')">Edit</button>
+      </td>
+    `;
+    tbody.appendChild(row);
+  });
+}
+
+// Edit attendance: toggle status
+function editRow(student_id, currentStatus) {
+  const newStatus = currentStatus === "Present" ? "Absent" : "Present";
+  if (confirm(`Change last record to ${newStatus}?`)) {
+    fetch("/api/attendance/update", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ student_id, status: newStatus }),
+    }).then(fetchAttendance);
+  }
+}
+
+// Initialize
+loadStudents();
+fetchAttendance();
+</script>
+</body>
+</html>
+

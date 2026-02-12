@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Marks</title>
+
+<div class="navbar">
+  <button onclick="window.location.href='student.html'">Student Details</button>
+  <button onclick="window.location.href='attendance.html'">Attendance</button>
+  <button onclick="window.location.href='marks.html'">Marks</button>
+</div>
+
+<style>
+.navbar {
+  background-color: #222;
+  padding: 10px;
+  text-align: center;
+}
+.navbar button {
+  color: white;
+  background-color: #555;
+  margin: 5px;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.navbar button:hover {
+  background-color: #777;
+}
+
+body { font-family: Arial; padding: 20px; background-color: #f5f5f5; }
+form { margin-bottom: 20px; }
+input, select { margin: 5px; padding: 8px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { border: 1px solid #ccc; padding: 8px; text-align: center; }
+th { background-color: #28a745; color: white; }
+button { padding: 5px 10px; margin: 2px; cursor: pointer; }
+
+/* Grade Colors */
+.grade-a2 { background-color: gold; color: black; font-weight: bold; }
+.grade-a1 { background-color: yellow; color: black; font-weight: bold; }
+.grade-b { background-color: #1e90ff; color: white; font-weight: bold; }
+.grade-c { background-color: #90ee90; color: black; font-weight: bold; } /* light green */
+.grade-d { background-color: #d3d3d3; color: black; font-weight: bold; } /* gray */
+.grade-fail { background-color: red; color: white; font-weight: bold; }
+</style>
+</head>
+<body>
+<h2>Marks</h2>
+
+<form id="marksForm">
+  <select id="id" required>
+    <option value="">Select Student</option>
+  </select>
+
+  <input type="text" id="name" placeholder="Name" readonly />
+  <input type="number" id="tamil" placeholder="Tamil" />
+  <input type="number" id="english" placeholder="English" />
+  <input type="number" id="maths" placeholder="Maths" />
+  <input type="number" id="science" placeholder="Science" />
+  <input type="number" id="social" placeholder="Social" />
+  <button type="submit">Save</button>
+</form>
+
+<table id="marksTable">
+  <thead>
+    <tr>
+      <th>ID</th><th>Name</th><th>Tamil</th><th>English</th><th>Maths</th>
+      <th>Science</th><th>Social</th><th>Total</th><th>Grade</th><th>Result</th><th>Actions</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+
+<script>
+const form = document.getElementById("marksForm");
+const tbody = document.querySelector("#marksTable tbody");
+const idSelect = document.getElementById("id");
+const nameInput = document.getElementById("name");
+let marks = [];
+let students = [];
+let editIndex = -1;
+
+// Load students from backend
+async function loadStudents() {
+  const res = await fetch("/api/students");
+  students = await res.json();
+  students.forEach(s => {
+    const opt = document.createElement("option");
+    opt.value = s.id;
+    opt.textContent = `${s.id} - ${s.name}`;
+    idSelect.appendChild(opt);
+  });
+}
+
+// Auto-fill name
+idSelect.addEventListener("change", () => {
+  const selected = students.find(s => s.id == idSelect.value);
+  nameInput.value = selected ? selected.name : "";
+});
+
+// Fetch all marks
+async function fetchMarks() {
+  const res = await fetch("/api/marks");
+  marks = await res.json();
+  renderTable();
+}
+fetchMarks();
+loadStudents();
+
+// Submit Form
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+  const m = {
+    student_id: Number(form.id.value),
+    tamil: Number(form.tamil.value),
+    english: Number(form.english.value),
+    maths: Number(form.maths.value),
+    science: Number(form.science.value),
+    social: Number(form.social.value)
+  };
+
+  m.total = m.tamil + m.english + m.maths + m.science + m.social;
+
+  // Correct grading logic
+  const hasFail = [m.tamil, m.english, m.maths, m.science, m.social].some(mark => mark < 35);
+
+  if (hasFail) {
+    m.grade = "---";
+    m.result = "Fail";
+  } else if (m.total >= 450) {
+    m.grade = "A++";
+    m.result = "Pass";
+  } else if (m.total >= 390) {
+    m.grade = "A+";
+    m.result = "Pass";
+  } else if (m.total >= 340) {
+    m.grade = "B";
+    m.result = "Pass";
+  } else if (m.total >= 250 && m.total <= 339) {
+    m.grade = "C";
+    m.result = "Pass";
+  } else {
+    m.grade = "D";
+    m.result = "Pass";
+  }
+
+  if (editIndex === -1) {
+    await fetch("/api/marks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(m)
+    });
+  } else {
+    const rec = marks[editIndex];
+    await fetch(`/api/marks/${rec.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(m)
+    });
+    editIndex = -1;
+  }
+
+  form.reset();
+  await fetchMarks();
+});
+
+// Render Table with Grade Color
+function renderTable() {
+  tbody.innerHTML = "";
+  marks.forEach((m, i) => {
+    const row = document.createElement("tr");
+
+    // Assign color class for grade
+    let gradeClass = "";
+    if (m.grade === "A++") gradeClass = "grade-a2";
+    else if (m.grade === "A+") gradeClass = "grade-a1";
+    else if (m.grade === "B") gradeClass = "grade-b";
+    else if (m.grade === "C") gradeClass = "grade-c";
+    else if (m.grade === "D") gradeClass = "grade-d";
+    if (m.result === "Fail") gradeClass = "grade-fail";
+
+    row.innerHTML = `
+      <td>${m.student_id}</td>
+      <td>${m.student_name || ""}</td>
+      <td>${m.tamil}</td>
+      <td>${m.english}</td>
+      <td>${m.maths}</td>
+      <td>${m.science}</td>
+      <td>${m.social}</td>
+      <td>${m.total}</td>
+      <td class="${gradeClass}">${m.grade}</td>
+      <td class="${m.result === "Fail" ? "grade-fail" : ""}">${m.result}</td>
+      <td>
+        <button onclick="editRow(${i})">Edit</button>
+        <button onclick="deleteRow(${i})">Delete</button>
+      </td>`;
+    tbody.appendChild(row);
+  });
+}
+
+function editRow(i) {
+  editIndex = i;
+  const m = marks[i];
+  form.id.value = m.student_id;
+  nameInput.value = m.student_name;
+  form.tamil.value = m.tamil;
+  form.english.value = m.english;
+  form.maths.value = m.maths;
+  form.science.value = m.science;
+  form.social.value = m.social;
+}
+
+async function deleteRow(i) {
+  const m = marks[i];
+  await fetch(`/api/marks/${m.id}`, { method: "DELETE" });
+  await fetchMarks();
+}
+</script>
+</body>
+</html>

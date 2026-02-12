@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Student Details</title>
+
+    <div class="navbar">
+      <button onclick="window.location.href='student.html'">
+        Student Details
+      </button>
+      <button onclick="window.location.href='attendance.html'">
+        Attendance
+      </button>
+      <button onclick="window.location.href='marks.html'">Marks</button>
+    </div>
+
+    <style>
+      .navbar {
+        background-color: #222;
+        padding: 10px;
+        text-align: center;
+      }
+      .navbar button {
+        color: white;
+        background-color: #555;
+        margin: 5px;
+        padding: 10px 20px;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      .navbar button:hover {
+        background-color: #777;
+      }
+
+      body {
+        font-family: Arial;
+        background-color: #f5f5f5;
+        padding: 20px;
+      }
+      form {
+        margin-bottom: 20px;
+      }
+      input,
+      select {
+        margin: 5px;
+        padding: 8px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        border: 1px solid #ccc;
+        padding: 8px;
+        text-align: center;
+      }
+      th {
+        background-color: #007bff;
+        color: white;
+      }
+      button {
+        padding: 5px 10px;
+        margin: 2px;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>Student Details</h2>
+
+    <form id="studentForm">
+      <input type="number" id="id" placeholder="Student ID" required />
+      <input type="text" id="name" placeholder="Name" required />
+      
+
+      <input type="text" id="phone" placeholder="Phone" required pattern="[0-9]{10}" title="Enter 10 digit number" maxlength="10" />
+
+      <select id="gender" required>
+        <option value="">Gender</option>
+        <option value="Male">Male</option>
+        <option value="Female">Female</option>
+      </select>
+      <input type="text" id="address" placeholder="Address" />
+
+      <input type="date" id="dob" min="2001-01-01" max="2022-12-31" required />
+
+      <button type="submit">Save</button>
+    </form>
+
+    <table id="studentTable">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Name</th>
+          <th>Phone</th>
+          <th>Gender</th>
+          <th>Address</th>
+          <th>DOB</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    
+<script>
+const form = document.getElementById("studentForm");
+const tbody = document.querySelector("#studentTable tbody");
+let students = [];
+let editIndex = -1;
+
+// Fetch students from backend
+async function fetchStudents() {
+  const res = await fetch("/api/students");
+  students = await res.json();
+  renderTable();
+}
+fetchStudents();
+
+form.addEventListener("submit", async e => {
+  e.preventDefault();
+  const student = {
+    id: form.id.value.trim(),
+    name: form.name.value.trim(),
+    phone: form.phone.value.trim(),
+    gender: form.gender.value,
+    address: form.address.value.trim(),
+    dob: form.dob.value
+  };
+
+  if (!student.id) {
+    alert("Please enter a valid Student ID.");
+    return;
+  }
+
+  if (editIndex === -1) {
+    // Add new student
+    await fetch("/api/students", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(student)
+    });
+    students.push(student);
+  } else {
+    // Update existing student
+    await fetch(`/api/students/${student.id}`, {
+      method: "PUT",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(student)
+    });
+    students[editIndex] = student;
+    editIndex = -1;
+    form.id.removeAttribute("readonly");
+  }
+
+  form.reset();
+  renderTable();
+});
+
+// Format date
+function formatDate(dob) {
+  if (!dob) return "";
+  const date = new Date(dob);
+  return isNaN(date) ? dob : date.toISOString().split("T")[0];
+}
+
+// Render table
+function renderTable() {
+  tbody.innerHTML = "";
+  students.forEach((s, i) => {
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td>${s.id}</td>
+      <td>${s.name}</td>
+      <td>${s.phone}</td>
+      <td>${s.gender}</td>
+      <td>${s.address}</td>
+      <td>${formatDate(s.dob)}</td>
+      <td>
+        <button onclick="editRow(${i})">Edit</button>
+        <button onclick="deleteRow(${i})">Delete</button>
+      </td>`;
+    tbody.appendChild(row);
+  });
+}
+
+function editRow(i) {
+  editIndex = i;
+  const s = students[i];
+  form.id.value = s.id;
+  form.name.value = s.name;
+  form.phone.value = s.phone;
+  form.gender.value = s.gender;
+  form.address.value = s.address;
+  form.dob.value = formatDate(s.dob);
+
+  // Make ID read-only during edit
+  form.id.setAttribute("readonly", true);
+}
+
+async function deleteRow(i) {
+  const s = students[i];
+  await fetch(`/api/students/${s.id}`, { method: "DELETE" });
+  students.splice(i, 1);
+  renderTable();
+}
+</script>
+
+
+  </body>
+</html>
